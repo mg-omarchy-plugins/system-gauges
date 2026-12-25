@@ -270,7 +270,10 @@ BarWidget {
         readonly property var value: root.readings[modelData.id]
         // Gauges of one kind stand together, a little apart from the next.
         readonly property int gap: index > 0 && root.gauges[index - 1] && root.gauges[index - 1].group !== modelData.group ? Style.space(6) : 0
-        readonly property int ring: root.barSize - Style.space(root.config.style === "number" ? 4 : 8)
+        // On a taller bar the rings keep their size, with more room around them.
+        readonly property int ring: root.config.style === "number"
+          ? Math.min(root.barSize - Style.space(4), Style.space(22))
+          : Math.min(root.barSize - Style.space(8), Style.space(18))
         readonly property int extent: (asBars ? bars.width : ring) + Style.space(4)
 
         bar: root.bar
@@ -300,7 +303,7 @@ BarWidget {
           id: bars
           visible: item.asBars
           x: item.gap + Style.space(2)
-          height: root.barSize - Style.space(10)
+          height: Math.min(root.barSize - Style.space(10), Style.space(16))
           anchors.verticalCenter: parent.verticalCenter
           values: item.asBars && Array.isArray(item.value) ? item.value : []
           color: root.colorNow(item.modelData)
