@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "mg.system-gauges",
+  "name": "System gauges",
+  "version": "0.1.0",
+  "author": "mg",
+  "description": "Ring gauges for load, temperatures and fans in the bar, in sets you can switch and color",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "System gauges",
+    "description": "Ring gauges for load, temperatures and fans",
+    "category": "System",
+    "allowMultiple": true,
+    "defaultSection": "left",
+    "schema": [
+      {
+        "key": "part",
+        "type": "string",
+        "label": "Part: gauges or icon",
+        "defaultValue": "gauges"
+      }
+    ]
+  }
+}
