@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "mg.system-gauges",
   "name": "System gauges",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "mg",
-  "description": "Ring gauges for load, temperatures and fans in the bar, in sets you can switch and color",
+  "description": "A gauge in the bar that turns amber or red when something runs hot or full, and opens a page with every reading",
   "kinds": [
     "bar-widget"
   ],
@@ -13,17 +13,9 @@
   },
   "barWidget": {
     "displayName": "System gauges",
-    "description": "Ring gauges for load, temperatures and fans",
+    "description": "Load, temperatures and fans at a glance",
     "category": "System",
-    "allowMultiple": true,
-    "defaultSection": "left",
-    "schema": [
-      {
-        "key": "part",
-        "type": "string",
-        "label": "Part: gauges or icon",
-        "defaultValue": "gauges"
-      }
-    ]
+    "allowMultiple": false,
+    "defaultSection": "left"
   }
 }

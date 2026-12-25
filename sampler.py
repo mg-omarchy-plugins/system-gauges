@@ -4,8 +4,10 @@
 First line:  {"catalog": [{"id", "group", "kind", "min", "max", "n"?, "label"?}]}
 Then:        {"v": {id: number or [numbers]}, "t": {id: "text"}}
 
-Everything is read from /proc and /sys, except NVIDIA cards, which only answer
-to nvidia-smi. It runs only with --gpu, as asking keeps such a card awake.
+Everything is read from /proc and /sys, with two exceptions. NVIDIA cards only
+answer to nvidia-smi, and asking keeps such a card awake: all the time with
+--gpu, and otherwise only now and then, unless the card draws the screen and is
+always awake. Memory temperatures that Linux does not have come from a file.
 """
 import ctypes
 import glob
@@ -19,6 +21,9 @@ import threading
 import time
 
 GIB = 1024 ** 3
+# {"celsius": [46.5, 40.5]}, saved by mg.ram-temp-reader or anything else.
+MEMORY_FILE = "/run/mg-ram-temp-reader/temperatures.json"
+MEMORY_FILE_LASTS = 30  # seconds
 
 
 def read(path):
@@ -43,6 +48,27 @@ def hwmons():
     return sorted(found, key=lambda item: (item[0], os.path.realpath(item[1])))
 
 
+def saved_temperatures(path=MEMORY_FILE):
+    try:
+        if time.time() - os.path.getmtime(path) > MEMORY_FILE_LASTS:
+            return []
+        with open(path) as handle:
+            values = json.loads(handle.read(4096))["celsius"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    if not isinstance(values, list):
+        return []
+    return [value if type(value) in (int, float) and -40 <= value <= 150 else None for value in values]
+
+
+def in_pair(values):
+    """The page has two dials: with more modules, the second is the hottest of the rest."""
+    if len(values) < 3:
+        return values
+    rest = [value for value in values[1:] if value is not None]
+    return [values[0], max(rest) if rest else None]
+
+
 class Rates:
     """Turns counters that only grow into amounts per second."""
 
@@ -58,6 +84,8 @@ class Rates:
 
 
 class Nvidia:
+    GLANCE = 30  # seconds, long enough for an unused card to fall asleep in between
+    ASLEEP = [0, None, 0, None, 0, None]
     FIELDS = "utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw,enforced.power.limit"
 
     def __init__(self, interval):
@@ -68,9 +96,14 @@ class Nvidia:
                          if (read(path) or "").startswith("0x03")
                          and read(os.path.dirname(path) + "/vendor") == "0x10de"), None)
         self.present = bool(self.pci and shutil.which("nvidia-smi"))
+        self.draws_screen = bool(self.pci and read(self.pci + "/boot_vga") == "1")
+        self.glanced = None
 
     def asleep(self):
         return read(self.pci + "/power/runtime_status") == "suspended"
+
+    def query(self):
+        return ["nvidia-smi", "--id=0", "--query-gpu=" + self.FIELDS, "--format=csv,noheader,nounits"]
 
     def start(self):
         if self.process and self.process.poll() is None:
@@ -78,26 +111,39 @@ class Nvidia:
         # The card's helper goes when this process does, however it goes.
         libc = ctypes.CDLL(None)
         self.process = subprocess.Popen(
-            ["nvidia-smi", "--id=0", "--query-gpu=" + self.FIELDS, "--format=csv,noheader,nounits",
-             "-lms", str(self.interval)],
+            self.query() + ["-lms", str(self.interval)],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
             preexec_fn=lambda: libc.prctl(1, signal.SIGTERM))
         threading.Thread(target=self.follow, args=(self.process,), daemon=True).start()
 
     def follow(self, process):
         for line in process.stdout:
-            self.latest = [number(field.strip()) for field in line.split(",")]
+            self.take(line)
+
+    def take(self, line):
+        self.latest = [number(field.strip()) for field in line.split(",")]
+
+    def ask_once(self):
+        try:
+            answer = subprocess.run(self.query(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=10)
+            self.take(answer.stdout)
+        except (OSError, subprocess.TimeoutExpired):
+            self.latest = None
 
     def stop(self):
         if self.process and self.process.poll() is None:
             self.process.terminate()
         self.process = None
 
-    def sample(self):
+    def sample(self, watched):
         if self.asleep():
             self.stop()
-            return [0, None, 0, None, 0, None]
-        self.start()
+            return self.ASLEEP
+        if watched or self.draws_screen:
+            self.start()
+        elif self.glanced is None or time.monotonic() - self.glanced >= self.GLANCE:
+            self.glanced = time.monotonic()
+            threading.Thread(target=self.ask_once, daemon=True).start()
         return self.latest if self.latest and len(self.latest) == 6 else None
 
 
@@ -140,9 +186,10 @@ class Machine:
         self.add("memory.usage", "memory", "percent", 0, 100)
         if self.meminfo().get("SwapTotal", 0) > 0:
             self.add("memory.swap", "memory", "percent", 0, 100)
-        modules = [path for name, path in monitors if name in ("spd5118", "jc42")]
-        for n, path in enumerate(modules, 1):
-            self.temperature("memory.temp" + str(n), "memory", path + "/temp1_input", n=n)
+        # Listed also without a sensor: the file can turn up later.
+        self.modules = [path + "/temp1_input" for name, path in monitors if name in ("spd5118", "jc42")]
+        for n in (1, 2):
+            self.temperature("memory.temp" + str(n), "memory", None, n=n)
 
         self.disks = [name for name in os.listdir("/sys/block") if os.path.exists("/sys/block/" + name + "/device")]
         if self.disks:
@@ -203,6 +250,12 @@ class Machine:
                 more["label"] = read(stem + "_label")
             self.add("fan." + name + "." + str(digits), "fan", "rpm", 0, number(read(stem + "_max")) or 5000, source, **more)
 
+    def memory_temperatures(self):
+        if not self.modules:
+            return saved_temperatures()
+        values = [number(read(path)) for path in self.modules]
+        return [None if value is None else value / 1000 for value in values]
+
     def meminfo(self):
         info = {}
         for line in (read("/proc/meminfo") or "").splitlines():
@@ -254,8 +307,12 @@ class Machine:
         share("memory.usage", memory.get("MemTotal", 0) - memory.get("MemAvailable", 0), memory.get("MemTotal"))
         share("memory.swap", memory.get("SwapTotal", 0) - memory.get("SwapFree", 0), memory.get("SwapTotal"))
 
-        if self.want_gpu and self.nvidia.present:
-            card = self.nvidia.sample()
+        for n, value in enumerate(in_pair(self.memory_temperatures()), 1):
+            if value is not None:
+                values["memory.temp" + str(n)] = value
+
+        if self.nvidia.present:
+            card = self.nvidia.sample(self.want_gpu)
             if card:
                 usage, heat, used, total, power, limit = card
                 for id, value in (("gpu.usage", usage), ("gpu.temp", heat), ("gpu.power", power)):

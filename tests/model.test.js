@@ -5,57 +5,108 @@ const Model = require("../Model.js")
 const catalog = [
   { id: "cpu.usage", group: "cpu", kind: "percent", min: 0, max: 100 },
   { id: "cpu.temp", group: "cpu", kind: "celsius", min: 20, max: 100 },
+  { id: "memory.temp1", group: "memory", kind: "celsius", min: 20, max: 100 },
   { id: "fan.x.1", group: "fan", kind: "rpm", min: 0, max: 4500 }
 ]
+const gpu = { id: "gpu.usage", group: "gpu", kind: "percent", min: 0, max: 100 }
+const fresh = Model.parse("")
 
-test("settings: empty, broken and hostile files", () => {
-  assert.equal(Model.parse("").set, "usage")
+test("settings: empty, broken, old and hostile files", () => {
+  assert.deepEqual(fresh, { interval: 1000, gauges: {} })
   assert.equal(Model.parse("{oops"), null)
   assert.equal(Model.parse("[]"), null)
-  const config = Model.parse(JSON.stringify({
-    set: "gone", style: "neon", interval: 1, sets: [{ id: "usage" }, { id: "Bad Id" }, { id: "a", name: "A\nB", gauges: ["cpu.temp", 5], color: "url(x)" }],
-    gauges: { "cpu.usage": { color: "#ABCDEF", warnAt: "9" } }
-  }))
-  assert.equal(config.set, "usage")
-  assert.equal(config.style, "ring")
-  assert.equal(config.interval, 1000)
-  assert.deepEqual(config.sets, [{ id: "a", name: "A B", gauges: ["cpu.temp"] }])
-  assert.deepEqual(config.gauges, { "cpu.usage": { color: "#abcdef" } })
+  // What earlier versions saved is ignored, except for the levels.
+  assert.deepEqual(Model.parse(JSON.stringify({ set: "heat", style: "number", sets: [], interval: 1,
+    gauges: { "cpu.temp": { color: "red", warnAt: 70, critAt: "80" }, "fan.x.1": { name: "CPU\nfan" }, bad: 5 } })),
+    { interval: 1000, gauges: { "cpu.temp": { warnAt: 70 }, "fan.x.1": { name: "CPU fan" } } })
 })
 
-test("built-in sets split load from heat, and own sets keep the machine's order", () => {
-  const config = Model.parse(JSON.stringify({ sets: [{ id: "a", gauges: ["fan.x.1", "cpu.usage", "not.here"] }] }))
-  assert.deepEqual(Model.members(config, "usage", catalog), ["cpu.usage"])
-  assert.deepEqual(Model.members(config, "heat", catalog), ["cpu.temp", "fan.x.1"])
-  assert.equal(Model.members(config, "all", catalog).length, 3)
-  assert.deepEqual(Model.members(config, "a", catalog), ["cpu.usage", "fan.x.1"])
+test("a reading is judged at once, and by its own levels", () => {
+  assert.equal(Model.severity(fresh, catalog[1], 79.9), "")
+  assert.equal(Model.severity(fresh, catalog[1], 80), "warning")
+  assert.equal(Model.severity(fresh, catalog[1], 95), "critical")
+  assert.equal(Model.severity(fresh, catalog[2], 75), "warning")
+  assert.equal(Model.severity(fresh, catalog[3], 9999), "")
+  assert.equal(Model.severity(fresh, catalog[1], undefined), "")
+  const own = Model.parse(JSON.stringify({ gauges: { "cpu.temp": { warnAt: 0, critAt: 60 }, "fan.x.1": { warnAt: 4000 } } }))
+  assert.equal(Model.severity(own, catalog[1], 59), "")
+  assert.equal(Model.severity(own, catalog[1], 60), "critical")
+  assert.equal(Model.severity(own, catalog[3], 4100), "warning")
 })
 
-test("a gauge's color wins over its set's, which wins over its group's", () => {
-  const config = Model.parse(JSON.stringify({ builtIn: { heat: { color: "red", critical: "#ff0000" } }, gauges: { "cpu.temp": { color: "cyan" } } }))
-  assert.equal(Model.colorOf(config, "heat", catalog[1], "color"), "cyan")
-  assert.equal(Model.colorOf(config, "heat", catalog[2], "color"), "red")
-  assert.equal(Model.colorOf(config, "usage", catalog[0], "color"), "green")
-  assert.equal(Model.colorOf(config, "heat", catalog[1], "critical"), "#ff0000")
-  assert.equal(Model.colorOf(config, "usage", catalog[1], "warning"), "yellow")
-})
-
-test("levels", () => {
-  const config = Model.parse(JSON.stringify({ gauges: { "cpu.temp": { warnAt: 0 } } }))
-  assert.deepEqual(Model.levels(config, catalog[1]), { warnAt: 0, critAt: 95 })
-  assert.equal(Model.slotFor(94, Model.levels(config, catalog[1])), "color")
-  assert.equal(Model.slotFor(95, Model.levels(config, catalog[1])), "critical")
-  assert.equal(Model.slotFor(9999, Model.levels(config, catalog[2])), "color")
+test("the icon follows the worst reading and names only those", () => {
+  assert.deepEqual(Model.worst(fresh, catalog, {}), { level: "", gauges: [] })
+  assert.deepEqual(Model.worst(fresh, catalog, { "cpu.usage": 90, "cpu.temp": 50 }), { level: "warning", gauges: [catalog[0]] })
+  assert.deepEqual(Model.worst(fresh, catalog, { "cpu.usage": 90, "cpu.temp": 99, "memory.temp1": 86 }),
+    { level: "critical", gauges: [catalog[1], catalog[2]] })
 })
 
 test("readings", () => {
   assert.equal(Model.fraction(60, catalog[1]), 0.5)
   assert.equal(Model.fraction(undefined, catalog[1]), 0)
+  assert.equal(Model.fraction(5, undefined), 0)
   assert.equal(Model.fraction(900, catalog[0]), 1)
   assert.equal(Model.fraction(1, { kind: "bits", min: 0, max: 100 }), 0.1)
-  assert.equal(Model.format("bits", 12.34e6), "12 Mbit/s")
-  assert.equal(Model.format("bytes", 1.5 * 1048576), "1.5 MiB/s")
-  assert.equal(Model.short("rpm", 1714), "1.7")
-  assert.equal(Model.short("bits", 1000), "0")
-  assert.equal(Model.format("cores", [1, 40, 3]), "40%")
+  assert.deepEqual(Model.parts("bits", 12.34e6), { number: "12", unit: "Mbit/s" })
+  assert.deepEqual(Model.parts("bytes", 1.5 * 1048576), { number: "1.5", unit: "MiB/s" })
+  assert.deepEqual(Model.parts("percent", 14.2, "8.9 / 62 GiB"), { number: "8.9", unit: "GiB" })
+  assert.deepEqual(Model.parts("percent", 14.2), { number: "14", unit: "%" })
+  assert.deepEqual(Model.parts("celsius", undefined), { number: "\u{2013}", unit: "" })
+  assert.equal(Model.format("celsius", 95.6), "96 °C")
+  assert.equal(Model.format("percent", 90), "90%")
+})
+
+// Every cell of the grid is covered exactly once.
+function covered(page) {
+  const cells = {}
+  page.cards.concat([page.cores], page.claude ? [page.claude] : []).forEach(card => {
+    for (let row = card.row; row < card.row + card.rows; row++)
+      for (let column = card.column; column < card.column + card.columns; column++)
+        cells[row + "," + column] = (cells[row + "," + column] || 0) + 1
+  })
+  assert.equal(Object.keys(cells).length, page.columns * page.rows)
+  assert.ok(Object.values(cells).every(count => count === 1))
+}
+
+test("the page closes up without fans or a graphics card, and has no holes", () => {
+  const all = catalog.concat([gpu])
+  const withoutFans = all.filter(gauge => gauge.group !== "fan")
+  for (const claude of [true, false]) {
+    for (const machine of [all, withoutFans, catalog, [catalog[0]], []]) covered(Model.layout(machine, claude))
+  }
+  assert.equal(Model.layout(all, true).columns, 6)
+  assert.equal(Model.layout(all, true).rows, 4)
+  assert.equal(Model.layout(withoutFans, true).columns, 5)
+  assert.equal(Model.layout(catalog, true).rows, 3)
+  assert.equal(Model.layout(catalog, false).claude, null)
+})
+
+test("the fans stand at the left and the network at the right, over all rows of dials", () => {
+  const cards = Model.layout(catalog.concat([gpu]), true).cards
+  const place = title => { const card = cards.find(card => card.title === title); return [card.column, card.columns, card.row, card.rows] }
+  assert.deepEqual(place("fan"), [0, 1, 0, 3])
+  assert.deepEqual(place("net"), [5, 1, 1, 2])
+  const strings = require("../i18n/en.json")
+  cards.forEach(card => assert.ok(strings["section." + card.title], card.title))
+})
+
+test("both memory temperature dials keep their place without a sensor", () => {
+  const dials = [].concat(...Model.layout([catalog[0]], true).cards.map(card => card.dials))
+  assert.ok(dials.includes("memory.temp1") && dials.includes("memory.temp2"))
+})
+
+test("Claude limits", () => {
+  const now = Date.parse("2026-12-25T12:00:00Z")
+  const later = "2027-01-01T10:00:00+00:00"
+  const read = data => Model.claudeLimits(JSON.stringify(data), now)
+  assert.equal(Model.claudeLimits("", now), null)
+  assert.equal(read({ limits: [] }), null)
+  assert.equal(read({ limits: [{ label: "Session (5-hour)", percent: 3, resetsAt: later }] }), null)
+  assert.deepEqual(read({ limits: [
+    { label: "Session (5-hour)", percent: 3, resetsAt: later },
+    { label: "Weekly (7-day)", percent: 41.5, resetsAt: later },
+    { label: "Fable Weekly", percent: 140, resetsAt: later }
+  ] }), { limits: [{ name: "", percent: 41.5 }, { name: "Fable", percent: 100 }], stale: false })
+  assert.deepEqual(read({ limitsStale: true, limits: [{ label: "Weekly", percent: 80, resetsAt: "2026-12-25T11:00:00Z" }] }),
+    { limits: [{ name: "", percent: null }], stale: true })
 })
