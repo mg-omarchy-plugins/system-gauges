@@ -129,7 +129,8 @@ function layout(catalog, withClaude) {
 
 // The weekly limits from what Omarchy's agents panel last saved, at most two:
 // [{ name, percent }], the name empty for the one over all models and the
-// percent null when it is not known anymore. Null without any.
+// percent null when it is not known anymore. The file has fractions, 1 for a
+// limit used up. Null without any.
 function claudeLimits(text, now) {
   var data = null
   try { data = JSON.parse(text) } catch (error) { return null }
@@ -140,7 +141,7 @@ function claudeLimits(text, now) {
     var over = Date.parse(limit.resetsAt) < now
     return {
       name: cleanName(String(limit.label).replace(/\(.*?\)/g, "").replace(/weekly|week/ig, "")),
-      percent: over ? null : Math.max(0, Math.min(100, limit.percent))
+      percent: over ? null : Math.max(0, Math.min(100, limit.percent * 100))
     }
   })
   return found.length > 0 ? { limits: found, stale: data.limitsStale === true } : null

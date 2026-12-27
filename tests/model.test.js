@@ -101,12 +101,12 @@ test("Claude limits", () => {
   const read = data => Model.claudeLimits(JSON.stringify(data), now)
   assert.equal(Model.claudeLimits("", now), null)
   assert.equal(read({ limits: [] }), null)
-  assert.equal(read({ limits: [{ label: "Session (5-hour)", percent: 3, resetsAt: later }] }), null)
+  assert.equal(read({ limits: [{ label: "Session (5-hour)", percent: 0.03, resetsAt: later }] }), null)
   assert.deepEqual(read({ limits: [
-    { label: "Session (5-hour)", percent: 3, resetsAt: later },
-    { label: "Weekly (7-day)", percent: 41.5, resetsAt: later },
-    { label: "Fable Weekly", percent: 140, resetsAt: later }
+    { label: "Session (5-hour)", percent: 0.03, resetsAt: later },
+    { label: "Weekly (7-day)", percent: 0.415, resetsAt: later },
+    { label: "Fable Weekly", percent: 1.4, resetsAt: later }
   ] }), { limits: [{ name: "", percent: 41.5 }, { name: "Fable", percent: 100 }], stale: false })
-  assert.deepEqual(read({ limitsStale: true, limits: [{ label: "Weekly", percent: 80, resetsAt: "2026-12-25T11:00:00Z" }] }),
+  assert.deepEqual(read({ limitsStale: true, limits: [{ label: "Weekly", percent: 0.8, resetsAt: "2026-12-25T11:00:00Z" }] }),
     { limits: [{ name: "", percent: null }], stale: true })
 })
