@@ -83,11 +83,11 @@ test("the page closes up without fans or a graphics card, and has no holes", () 
 
 test("the fans stand at the left and the network at the right, over all rows of dials", () => {
   const cards = Model.layout(catalog.concat([gpu]), true).cards
-  const place = title => { const card = cards.find(card => card.title === title); return [card.column, card.columns, card.row, card.rows] }
-  assert.deepEqual(place("fan"), [0, 1, 0, 3])
+  const place = dial => { const card = cards.find(card => card.dials.includes(dial)); return [card.column, card.columns, card.row, card.rows] }
+  assert.deepEqual(place("fan.x.1"), [0, 1, 0, 3])
   assert.deepEqual(place("net"), [5, 1, 1, 2])
   const strings = require("../i18n/en.json")
-  cards.forEach(card => assert.ok(strings["section." + card.title], card.title))
+  cards.forEach(card => card.dials.filter(id => !id.startsWith("fan.")).forEach(id => assert.ok(strings["gauge." + id], id)))
 })
 
 test("both memory temperature dials keep their place without a sensor", () => {

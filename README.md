@@ -3,9 +3,9 @@
 An [Omarchy](https://omarchy.org) shell plugin: one round gauge in the bar that turns amber when something runs hot or full and red when it is critical. Click it for a page with every reading.
 
 - The page shows load and temperatures of the processor, graphics card, memory, disk and Wi-Fi, up to three fans, disk and network speeds, and one bar for each processor thread.
-- A dial that is too high turns amber or red as well. The line at the top of the page names the worst, and so does hovering the icon.
+- Each group has its own color. A reading that is too high turns its number amber or red, and hovering the icon names the worst.
+- The dials glide from one reading to the next.
 - It finds what your computer can measure by itself. Without fans or a graphics card the page closes up.
-- It looks like Omarchy's own panels and follows your theme. The rings only have a color when something is too high.
 - If you use Claude Code, the weekly limits are there too, from what Omarchy's own agents panel already saved. The plugin does not touch your account.
 
 ## Install
@@ -31,6 +31,10 @@ Anything else can fill them too, by saving this to `/run/mg-ram-temp-reader/temp
 
 With more than two modules, the second dial shows the hottest of the rest. Where Linux does report the temperatures, neither is needed.
 
+## On a screen of its own
+
+With [Systems monitor](https://github.com/mg-omarchy-plugins/systems-monitor) the same page can fill a small extra monitor all the time, in turn with pages of other plugins. There is nothing to set up here.
+
 ## Settings
 
 There is no settings window. Create `~/.config/omarchy/system-gauges.json` to change something; it applies when you save it.
@@ -48,7 +52,7 @@ There is no settings window. Create `~/.config/omarchy/system-gauges.json` to ch
 
 | Key | Is |
 |---|---|
-| `interval` | Milliseconds between readings |
+| `interval` | Milliseconds between readings, 250 to 10000. The dials glide from one to the next, so 500 looks livelier than the usual 1000 |
 | `warnAt`, `critAt` | From where a gauge is amber and red; 0 is never |
 | `max` | The value at which the ring is full |
 | `name` | Another name for the dial, up to 16 characters |
@@ -72,7 +76,7 @@ Usual levels:
 ## Good to know
 
 - Disk and network rings use a square-root scale, so everyday speeds show: a quarter of the most fills half the ring.
-- Asking an NVIDIA card for its readings keeps it awake. On a laptop that can switch the card off, it is only asked every 30 seconds while the page is closed, and not at all while it sleeps.
+- Asking an NVIDIA card for its readings keeps it awake. On a laptop that can switch the card off, it is only asked every 30 seconds while the page is closed, and not at all while it sleeps. A page that is always on a screen keeps the card awake.
 - Version 0.1 had rings in the bar, sets, custom colors and a settings window. Those are gone; the levels in your settings file still count. If you had added a second entry with `"part": "icon"` to `shell.json`, remove it.
 
 ## Develop

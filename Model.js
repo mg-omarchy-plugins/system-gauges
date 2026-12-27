@@ -113,13 +113,13 @@ function layout(catalog, withClaude) {
   var left = fans.length > 0 ? 1 : 0
   var columns = left + 5
   var cards = [
-    { title: "cpu", dials: ["cpu.usage", "cpu.temp"], card: left, column: left, columns: 2, row: 0, rows: 1 },
-    { title: "disk", dials: ["disk.read", "disk.write", "disk.temp"], card: left + 1, column: left + 2, columns: 3, row: 0, rows: 1 },
-    { title: "memory", dials: ["memory.usage", "memory.swap", "memory.temp1", "memory.temp2"], card: left, column: left, columns: 4, row: rows - 1, rows: 1 },
-    { title: "net", dials: rows > 2 ? ["net.temp", "net"] : ["net"], card: left + 1, column: left + 4, columns: 1, row: 1, rows: rows - 1 }
+    { dials: ["cpu.usage", "cpu.temp"], card: left, column: left, columns: 2, row: 0, rows: 1 },
+    { dials: ["disk.read", "disk.write", "disk.temp"], card: left + 1, column: left + 2, columns: 3, row: 0, rows: 1 },
+    { dials: ["memory.usage", "memory.swap", "memory.temp1", "memory.temp2"], card: left, column: left, columns: 4, row: rows - 1, rows: 1 },
+    { dials: rows > 2 ? ["net.temp", "net"] : ["net"], card: left + 1, column: left + 4, columns: 1, row: 1, rows: rows - 1 }
   ]
-  if (rows > 2) cards.push({ title: "gpu", dials: ["gpu.usage", "gpu.temp", "gpu.memory", "gpu.power"], card: left, column: left, columns: 4, row: 1, rows: 1 })
-  if (left) cards.push({ title: "fan", dials: fans, card: 0, column: 0, columns: 1, row: 0, rows: rows })
+  if (rows > 2) cards.push({ dials: ["gpu.usage", "gpu.temp", "gpu.memory", "gpu.power"], card: left, column: left, columns: 4, row: 1, rows: 1 })
+  if (left) cards.push({ dials: fans, card: 0, column: 0, columns: 1, row: 0, rows: rows })
   return {
     columns: columns, rows: rows + 1, gaps: left + 1, cards: cards,
     cores: { card: 0, column: 0, columns: withClaude ? columns - 2 : columns, row: rows, rows: 1, gaps: withClaude ? left : left + 1 },

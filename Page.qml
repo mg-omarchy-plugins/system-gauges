@@ -3,210 +3,182 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
-import qs.Ui
+import "."
 import "Model.js" as Model
 
-// Every gauge at once, laid out as Omarchy's own panels are.
-PanelKeyCatcher {
+// Every gauge at once, to be read from across the desk: large dials in boxes on
+// a grid, without headings, so each dial says of what it is. Each group has its
+// own color; what is too high shows in the number. Drawn 640 high, on which all
+// sizes here are based, and enlarged to the room it is given.
+Item {
   id: page
 
-  property var host: null
-  property real clock: Date.now()
+  // Whether anyone can see it. Nothing moves while not.
+  property bool live: true
+  property bool counted: false
+  function count(on) {
+    if (counted === on) return
+    counted = on
+    Gauges.viewers += on ? 1 : -1
+  }
+  onLiveChanged: count(live)
+  Component.onCompleted: count(live)
+  Component.onDestruction: count(false)
 
   readonly property color foreground: Commons.Color.popups.text
-  readonly property color dim: Qt.darker(foreground, 1.4)
-  readonly property var claude: Model.claudeLimits(limitsFile.content, clock)
-  readonly property var plan: Model.layout(host ? host.catalog : [], claude !== null)
+  readonly property var colors: ({ cpu: "#00ff00", gpu: "#ffaa00", memory: "#3daee9", disk: "#3465ec", net: "#e632dc", fan: "#e63232" })
+  readonly property var plan: Model.layout(Gauges.catalog, limited)
+  readonly property int glide: live ? Gauges.config.interval : 0
+  readonly property int gap: 8
+  readonly property real cell: (board.width - gap * (plan.gaps + 2)) / plan.columns
+  readonly property real rowHeight: (board.height - gap * (plan.rows + 1)) / plan.rows
 
-  readonly property real gap: Style.space(10)
-  readonly property real margin: Style.space(12)
-  readonly property real cell: (width - gap * plan.gaps) / plan.columns
-  // Where a box's content starts, and how high a row of dials and the last row are.
-  readonly property real inset: margin + sampleHeading.implicitHeight + Style.space(8)
-  readonly property real rowHeight: inset + sampleDial.implicitHeight + margin
-  readonly property real lastHeight: inset + Style.space(36) + margin
-
-  implicitHeight: column.implicitHeight
-  onCloseRequested: host.close()
-
-  // Omarchy's agents panel keeps this file; only the limits are used.
+  // Claude's weekly limits. Omarchy's agents panel keeps this file; only the
+  // limits are used.
+  property var claude: null
+  readonly property bool limited: claude !== null
   FileView {
-    id: limitsFile
-    property string content: ""
+    id: usage
     path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/agents/usage/claude.json"
     printErrors: false
-    onLoaded: { page.clock = Date.now(); content = text() }
-    onLoadFailed: content = ""
+    onLoaded: page.claude = Model.claudeLimits(text(), Date.now())
+    onLoadFailed: page.claude = null
   }
   Timer {
     interval: 30000
     repeat: true
     triggeredOnStart: true
-    running: !!page.host && page.host.opened
-    onTriggered: limitsFile.reload()
+    running: page.live
+    onTriggered: usage.reload()
   }
 
-  Dial { id: sampleDial; visible: false; name: "0" }
-  PanelSectionHeader { id: sampleHeading; visible: false; text: "0" }
-
-  // A group of gauges with its heading, at its place on the grid.
   component Box: Rectangle {
-    id: box
     property var place: ({ card: 0, column: 0, columns: 1, row: 0, rows: 1 })
-    property string title: ""
 
-    x: page.gap * place.card + page.cell * place.column
-    y: (page.rowHeight + page.gap) * place.row
+    x: page.gap * (place.card + 1) + page.cell * place.column
+    y: page.gap * (place.row + 1) + page.rowHeight * place.row
     width: page.cell * place.columns + page.gap * (place.gaps || 0)
-    height: place.row === page.plan.rows - 1 ? page.lastHeight : page.rowHeight * place.rows + page.gap * (place.rows - 1)
+    height: page.rowHeight * place.rows + page.gap * (place.rows - 1)
     color: "transparent"
     radius: Style.cornerRadius
-    border.width: Style.spacing.hairline
+    border.width: 1
     border.color: Util.alpha(page.foreground, 0.3)
+  }
 
-    PanelSectionHeader {
-      x: page.margin
-      y: page.margin - Style.space(2)
-      text: box.title.toUpperCase()
-      foreground: page.foreground
+  component Words: Text {
+    textFormat: Text.PlainText
+    color: page.foreground
+    font.family: Style.font.family
+    font.pixelSize: 18
+  }
+
+  // A share of something, filling from the bottom or the left.
+  component Bar: Rectangle {
+    id: bar
+    property real share: 0
+    property bool upright: false
+    property color paint: "white"
+    color: Util.alpha(page.foreground, 0.14)
+    Rectangle {
+      anchors { left: parent.left; bottom: parent.bottom }
+      width: bar.upright ? parent.width : parent.width * bar.share
+      height: bar.upright ? parent.height * bar.share : parent.height
+      color: bar.paint
     }
   }
 
-  Column {
-    id: column
-    width: parent.width
-    spacing: Style.space(10)
+  Item {
+    id: board
+    scale: Math.min(page.height / 640, page.width / 900) || 1
+    transformOrigin: Item.TopLeft
+    width: page.width / scale
+    height: page.height / scale
 
-    PanelHero {
-      foreground: page.foreground
-      iconComponent: Component {
-        OpticalGlyph {
-          width: Style.font.display
-          height: width
-          text: "\u{F029A}"
-          fontSize: Style.font.display
-          paintedSize: Style.font.display
-          color: page.host.levelColor(page.host.worst.level) || page.foreground
-        }
-      }
-      title: page.host.strings.t("tip")
-      meta: page.host.worst.gauges.length > 0 ? page.host.summary.replace(/\n/g, "  ·  ").replace(/ {2}(?=\d)/g, " ") : page.host.strings.t("normal")
-    }
+    Repeater {
+      model: page.plan.cards
 
-    Item {
-      width: parent.width
-      height: (page.rowHeight + page.gap) * (page.plan.rows - 1) + page.lastHeight
+      Box {
+        id: card
+        required property var modelData
+        readonly property bool upright: modelData.columns === 1
+        place: modelData
 
-      Repeater {
-        model: page.plan.cards
+        Repeater {
+          model: card.modelData.dials
 
-        Box {
-          id: card
-          required property var modelData
-          readonly property bool upright: modelData.columns === 1
-          place: modelData
-          title: page.host.strings.t("section." + modelData.title)
+          Dial {
+            required property string modelData
+            required property int index
 
-          Repeater {
-            model: card.modelData.dials
-
-            Dial {
-              required property string modelData
-              required property int index
-              readonly property var host: page.host
-              readonly property var gauge: host.gauge(modelData === "net" ? "net.down" : modelData)
-              readonly property var value: host.readings[gauge.id]
-              readonly property var up: host.gauge("net.up")
-
-              // One below the other, they line up with the rows beside them.
-              x: card.upright ? 0 : page.cell * index
-              y: page.inset + (card.upright ? (page.rowHeight + page.gap) * index : 0)
-              width: page.cell
-              name: host.gaugeName(modelData, gauge)
-              missing: typeof value !== "number"
-              // Memory in use says more as an amount.
-              written: Model.parts(gauge.kind, value, gauge.id === "memory.usage" ? host.texts[gauge.id] : "")
-              fraction: host.shareOf(gauge)
-              tint: host.levelColor(Model.severity(host.config, gauge, value))
-
-              paired: modelData === "net"
-              secondWritten: paired ? Model.parts(up.kind, host.readings[up.id]) : ({ number: "", unit: "" })
-              secondFraction: paired ? host.shareOf(up) : 0
-            }
+            x: card.upright ? 0 : page.cell * index
+            y: 8 + (card.upright ? (page.rowHeight + page.gap) * index : 0)
+            width: page.cell
+            size: Math.min(width - 16, page.rowHeight - 40)
+            key: modelData
+            glide: page.glide
+            ringColor: page.colors[gauge.group] || foreground
           }
         }
       }
+    }
 
-      Box {
-        place: page.plan.cores
-        title: page.host.strings.t("section.cores")
+    // One bar for each processor thread.
+    Box {
+      id: cores
+      readonly property var values: Array.isArray(Gauges.readings["cpu.cores"]) ? Gauges.readings["cpu.cores"] : []
+      place: page.plan.cores
 
-        Cores {
-          x: page.margin
-          y: page.inset
-          width: parent.width - page.margin * 2
-          height: Style.space(36)
-          spacing: Style.space(3)
-          values: Array.isArray(page.host.readings["cpu.cores"]) ? page.host.readings["cpu.cores"] : []
-          color: page.foreground
+      Row {
+        id: threads
+        anchors { fill: parent; margins: 9 }
+        spacing: 4
+
+        Repeater {
+          model: cores.values.length
+
+          Bar {
+            required property int index
+            upright: true
+            width: (threads.width - threads.spacing * (cores.values.length - 1)) / cores.values.length
+            height: threads.height
+            paint: page.colors.cpu
+            share: Math.max(0, Math.min(1, (Number(cores.values[index]) || 0) / 100))
+            Behavior on share { enabled: page.glide > 0; NumberAnimation { duration: Style.duration(page.glide) } }
+          }
         }
       }
+    }
 
-      Box {
-        visible: page.claude !== null
-        place: page.plan.claude || page.plan.cores
-        title: "Claude"
+    Box {
+      visible: page.limited
+      place: page.plan.claude || page.plan.cores
 
-        Column {
-          x: page.margin
-          y: page.inset
-          width: parent.width - page.margin * 2
-          spacing: Style.space(8)
+      Column {
+        id: limits
+        anchors { fill: parent; margins: 9 }
+        spacing: 14
+        opacity: page.claude && page.claude.stale ? 0.5 : 1
 
-          Repeater {
-            model: page.claude ? page.claude.limits : []
+        Repeater {
+          model: page.claude ? page.claude.limits : []
 
-            Item {
-              id: limit
-              required property var modelData
-              readonly property real share: (modelData.percent || 0) / 100
-              width: parent.width
-              height: Style.space(14)
-              opacity: page.claude && page.claude.stale ? 0.5 : 1
+          Item {
+            id: limit
+            required property var modelData
+            width: limits.width
+            height: (limits.height - limits.spacing) / 2
 
-              Text {
-                textFormat: Text.PlainText
-                anchors.verticalCenter: parent.verticalCenter
-                text: limit.modelData.name || page.host.strings.t("claude.weekly")
-                color: page.dim
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
-              }
-              Rectangle {
-                x: Style.space(58)
-                width: parent.width - x - Style.space(40)
-                height: Style.space(4)
-                radius: height / 2
-                anchors.verticalCenter: parent.verticalCenter
-                color: Util.alpha(page.foreground, 0.12)
-                Rectangle {
-                  visible: limit.share > 0
-                  width: Math.max(height, parent.width * limit.share)
-                  height: parent.height
-                  radius: parent.radius
-                  color: limit.share >= 0.9 ? Commons.Color.warning : page.foreground
-                }
-              }
-              Text {
-                textFormat: Text.PlainText
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                text: limit.modelData.percent === null ? "–" : Math.round(limit.modelData.percent) + "%"
-                color: page.foreground
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
-                font.bold: true
-              }
+            Words { text: Gauges.strings.t("claude.limit").arg(limit.modelData.name || Gauges.strings.t("claude.weekly")) }
+            Words {
+              anchors.right: parent.right
+              text: limit.modelData.percent === null ? "–" : Math.round(limit.modelData.percent) + "%"
+              font.bold: true
+            }
+            Bar {
+              anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+              height: parent.height - 28
+              share: (limit.modelData.percent || 0) / 100
+              paint: share >= 0.9 ? Commons.Color.warning : Commons.Color.accent
             }
           }
         }

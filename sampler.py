@@ -351,10 +351,14 @@ def main():
         print(json.dumps({"catalog": machine.catalog}), flush=True)
         machine.sample()
         time.sleep(0.2)
+        due = time.monotonic()
         # Stops with the shell that started it.
         while os.getppid() == parent:
             print(json.dumps(machine.sample()), flush=True)
-            time.sleep(interval / 1000)
+            # Measuring takes time too: keep to the clock, or the dials wait for it.
+            now = time.monotonic()
+            due = max(due + interval / 1000, now)
+            time.sleep(due - now)
     except (BrokenPipeError, KeyboardInterrupt):
         pass
     finally:
