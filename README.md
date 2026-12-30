@@ -6,7 +6,7 @@ An [Omarchy](https://omarchy.org) shell plugin: one round gauge in the bar that 
 
 - The page shows load and temperatures of the processor, graphics card, memory, disk and Wi-Fi, up to three fans, disk and network speeds, and one bar for each processor thread.
 - Each group has its own color. A reading that is too high turns its number amber or red, and hovering the icon names the worst.
-- The dials glide from one reading to the next.
+- The dials glide from one reading to the next, and their numbers count along ten times a second.
 - It finds what your computer can measure by itself. Without fans or a graphics card the page closes up.
 - If you use Claude Code, the weekly limits are there too, from what Omarchy's own agents panel already saved. The plugin does not touch your account.
 

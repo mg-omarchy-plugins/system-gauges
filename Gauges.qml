@@ -65,11 +65,40 @@ Scope {
         if (data.catalog) {
           if (JSON.stringify(data.catalog) !== JSON.stringify(root.catalog)) root.catalog = data.catalog
         } else {
-          root.texts = data.t || {}
-          root.readings = data.v || {}
+          root.take(data.v || {}, data.t || {})
         }
       }
     }
+  }
+
+  // The same for the numbers on the pages, which count from one reading to the
+  // next in steps of a tenth of a second and arrive as the next one does, like
+  // the rings. Without a page to see, or with less motion, they are the readings.
+  property var counted: ({})
+  property var countedTexts: ({})
+  property var earlier: ({ readings: {}, texts: {} })
+
+  function take(values, words) {
+    earlier = { readings: readings, texts: texts }
+    texts = words
+    readings = values
+    counter.steps = 0
+    count()
+    if (viewers > 0 && !Commons.Style.reduceMotion) counter.restart()
+    else counter.stop()
+  }
+  function count() {
+    var share = viewers > 0 && !Commons.Style.reduceMotion ? counter.steps * counter.interval / config.interval : 1
+    countedTexts = Model.between(earlier.texts, texts, share)
+    counted = Model.between(earlier.readings, readings, share)
+    if (share >= 1) counter.stop()
+  }
+  Timer {
+    id: counter
+    property int steps: 0
+    interval: 100
+    repeat: true
+    onTriggered: { steps++; root.count() }
   }
 
   // ---- gauges

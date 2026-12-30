@@ -82,6 +82,24 @@ function scaled(value, base, units) {
   return { number: value < 9.95 && i > 0 ? value.toFixed(1) : String(Math.round(value)), unit: units[i] }
 }
 
+// The readings, or their texts, on a straight line from one set to the next.
+// Whatever has no number on both ends is the next one at once.
+function between(from, to, share) {
+  if (share >= 1) return to
+  var found = {}
+  Object.keys(to).forEach(function(id) {
+    var a = from[id], b = to[id]
+    found[id] = b
+    if (typeof a === "number" && typeof b === "number") found[id] = a + (b - a) * share
+    else if (typeof a === "string" && typeof b === "string") {
+      var start = a.match(/^([\d.]+)( .*)$/), end = b.match(/^([\d.]+)( .*)$/)
+      if (start && end && start[2] === end[2])
+        found[id] = (Number(start[1]) + (end[1] - start[1]) * share).toFixed((end[1].split(".")[1] || "").length) + end[2]
+    }
+  })
+  return found
+}
+
 // A reading as the number and the unit under it. The text is the sampler's
 // "8.9 / 62 GiB", which says more about memory than a share does.
 function parts(kind, value, text) {
@@ -149,5 +167,5 @@ function claudeLimits(text, now) {
 
 if (typeof module !== "undefined") module.exports = {
   parse: parse, levels: levels, severity: severity, worst: worst, fraction: fraction,
-  parts: parts, format: format, layout: layout, claudeLimits: claudeLimits
+  between: between, parts: parts, format: format, layout: layout, claudeLimits: claudeLimits
 }

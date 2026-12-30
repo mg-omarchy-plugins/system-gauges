@@ -24,12 +24,13 @@ Item {
   readonly property bool paired: key === "net"
   readonly property var gauge: Gauges.gauge(paired ? "net.down" : key)
   readonly property var second: Gauges.gauge("net.up")
-  readonly property var value: Gauges.readings[gauge.id]
+  // What the number says now, on its way to the reading the ring is gliding to.
+  readonly property var value: Gauges.counted[gauge.id]
   readonly property bool missing: typeof value !== "number"
 
   // Memory in use says more as an amount.
-  readonly property var written: Model.parts(gauge.kind, value, key === "memory.usage" ? Gauges.texts[key] : "")
-  readonly property var secondWritten: Model.parts(second.kind, Gauges.readings[second.id])
+  readonly property var written: Model.parts(gauge.kind, value, key === "memory.usage" ? Gauges.countedTexts[key] : "")
+  readonly property var secondWritten: Model.parts(second.kind, Gauges.counted[second.id])
 
   property real shown: Gauges.shareOf(gauge)
   property real secondShown: paired ? Gauges.shareOf(second) : 0

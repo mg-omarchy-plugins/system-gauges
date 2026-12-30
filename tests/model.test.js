@@ -110,3 +110,26 @@ test("Claude limits", () => {
   assert.deepEqual(read({ limitsStale: true, limits: [{ label: "Weekly", percent: 0.8, resetsAt: "2026-12-25T11:00:00Z" }] }),
     { limits: [{ name: "", percent: null }], stale: true })
 })
+
+test("counting from one reading to the next", () => {
+  const from = { "cpu.usage": 30, "gpu.temp": 50, "cpu.cores": [1, 2], "disk.temp": null }
+  const to = { "cpu.usage": 80, "gpu.temp": 40, "cpu.cores": [3, 4], "disk.temp": 45, "fan.a.1": 900 }
+  const at = share => Model.between(from, to, share)
+  assert.deepEqual([0, 0.2, 0.4, 0.6, 0.8, 1].map(share => Math.round(at(share)["cpu.usage"])), [30, 40, 50, 60, 70, 80])
+  assert.equal(at(0.5)["gpu.temp"], 45)
+  assert.deepEqual(at(1), to)
+  // What is new or not a number is there at once, and what is gone is gone.
+  assert.deepEqual(at(0.2)["cpu.cores"], [3, 4])
+  assert.equal(at(0.2)["disk.temp"], 45)
+  assert.equal(at(0.2)["fan.a.1"], 900)
+  assert.deepEqual(Model.between({ "cpu.usage": 30 }, {}, 0.5), {})
+  assert.deepEqual(Model.between({}, { "cpu.usage": null }, 0.5), { "cpu.usage": null })
+  assert.deepEqual(from["cpu.usage"], 30)
+
+  // Amounts written out, as for memory, count too, unless the unit changes.
+  const text = (a, b, share) => Model.between({ m: a }, { m: b }, share).m
+  assert.equal(text("8.0 / 62 GiB", "9.0 / 62 GiB", 0.4), "8.4 / 62 GiB")
+  assert.equal(text("8.0 / 62 GiB", "9.0 / 62 GiB", 1), "9.0 / 62 GiB")
+  assert.equal(text("900 / 62 MiB", "1.2 / 62 GiB", 0.4), "1.2 / 62 GiB")
+  assert.equal(text(undefined, "9.0 / 62 GiB", 0.4), "9.0 / 62 GiB")
+})
