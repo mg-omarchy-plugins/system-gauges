@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "mg.system-gauges",
   "name": "System gauges",
-  "version": "0.3.0",
+  "version": "1.2.1",
   "author": "mg",
   "description": "A gauge in the bar that turns amber or red when something runs hot or full, and opens a page with every reading",
   "kinds": [

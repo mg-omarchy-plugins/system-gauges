@@ -1,5 +1,7 @@
 # System gauges
 
+[![Version](https://img.shields.io/github/v/release/mg-omarchy-plugins/system-gauges?label=version)](https://github.com/mg-omarchy-plugins/system-gauges/releases)
+
 An [Omarchy](https://omarchy.org) shell plugin: one round gauge in the bar that turns amber when something runs hot or full and red when it is critical. Click it for a page with every reading.
 
 - The page shows load and temperatures of the processor, graphics card, memory, disk and Wi-Fi, up to three fans, disk and network speeds, and one bar for each processor thread.
@@ -87,6 +89,10 @@ python3 tests/test_sampler.py
 python3 sampler.py 1000 --gpu
 omarchy plugin validate .
 ```
+
+## Versions
+
+The [releases page](https://github.com/mg-omarchy-plugins/system-gauges/releases) says what changed in each version. The middle number goes up for new features, the last one for fixes. `omarchy plugin update mg.system-gauges` brings the newest.
 
 ## License
 
